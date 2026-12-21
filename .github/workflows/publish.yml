@@ -1,0 +1,33 @@
+# Copies tested installers into a release. Started by hand with short-lived links; the hashes must match.
+name: publish installers
+run-name: publish ${{ inputs.tag }}
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { required: true }
+      mac_name: { required: true }
+      mac_url: { required: true }
+      mac_sha: { required: true }
+      win_name: { required: true }
+      win_url: { required: true }
+      win_sha: { required: true }
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          get() { jq -r ".inputs.$1" "$GITHUB_EVENT_PATH"; }
+          for p in mac win; do
+            name="$(get ${p}_name)"; url="$(get ${p}_url)"; echo "::add-mask::$url"
+            [[ "$name" =~ ^[a-z0-9.-]+$ ]]
+            curl -fsSL --retry 3 -o $p.zip "$url"
+            mkdir $p && unzip -q $p.zip -d $p && rm $p.zip
+            echo "$(get ${p}_sha)  $p/$name" | sha256sum -c -
+          done
+          gh release upload "$(get tag)" "mac/$(get mac_name)" "win/$(get win_name)" --clobber
